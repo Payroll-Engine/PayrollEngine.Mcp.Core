@@ -12,6 +12,9 @@ on:
         description: 'Dry run (draft release, no commit, no latest tag)'
         type: boolean
         default: false
+      pe_version:
+        description: 'Platform library version (empty: keep PayrollEngineVersion of Directory.Build.props)'
+        required: false
 
 permissions:
   contents: write
@@ -31,9 +34,11 @@ jobs:
             VERSION="${{ github.event.client_payload.version }}"
             IS_PRERELEASE="${{ github.event.client_payload.is_prerelease }}"
             DRY_RUN="${{ github.event.client_payload.dry_run }}"
+            PE_VERSION="${{ github.event.client_payload.pe_version }}"
           else
             VERSION="${{ inputs.version }}"
             DRY_RUN="${{ inputs.dry_run }}"
+            PE_VERSION="${{ inputs.pe_version }}"
             if [[ "$VERSION" == *-* ]]; then
               IS_PRERELEASE="true"
             else
@@ -41,6 +46,7 @@ jobs:
             fi
           fi
           echo "version=${VERSION}" >> $GITHUB_OUTPUT
+          echo "pe_version=${PE_VERSION}" >> $GITHUB_OUTPUT
           echo "is_prerelease=${IS_PRERELEASE}" >> $GITHUB_OUTPUT
           echo "dry_run=${DRY_RUN}" >> $GITHUB_OUTPUT
           if [ "${DRY_RUN}" = "true" ]; then
@@ -106,7 +112,14 @@ jobs:
             sed -i "s|<Version>${CURRENT}</Version>|<Version>${VERSION}</Version>|" Directory.Build.props
             echo "✅ Updated: ${CURRENT} → ${VERSION}"
           fi
-          grep '<Version>' Directory.Build.props
+          PE_VERSION="${{ steps.params.outputs.pe_version }}"
+          if [ -n "${PE_VERSION}" ]; then
+            sed -i "s|<PayrollEngineVersion>[^<]*</PayrollEngineVersion>|<PayrollEngineVersion>${PE_VERSION}</PayrollEngineVersion>|" Directory.Build.props
+            echo "✅ PayrollEngineVersion → ${PE_VERSION}"
+          else
+            echo "ℹ️ PayrollEngineVersion kept"
+          fi
+          grep '<Version>\|<PayrollEngineVersion>' Directory.Build.props
 
       - name: Commit version bump
         if: steps.params.outputs.dry_run != 'true'
